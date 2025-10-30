@@ -37,9 +37,9 @@ def get_desired_state(t):
     return (*WAYPOINT2[:3], *ZEROS3, *ZEROS3, *ZEROS3, *ZEROS3,
             WAYPOINT2[3], ZEROS1, ZEROS1)
 
-# 3. Feedback Linearization Controller
+# 3. Feedback Linearization Controller (Corrected)
 def feedback_linearization_controller(t, state_14):
-    """Optimized controller with precomputed trig terms and reduced operations"""
+    """Controller with corrected dynamics"""
     # State unpacking
     x, y, z, phi, theta, psi = state_14[:6]
     x_dot, y_dot, z_dot, phi_dot, theta_dot, psi_dot = state_14[6:12]
@@ -77,9 +77,9 @@ def feedback_linearization_controller(t, state_14):
     e_vel = np.array([x_dot, y_dot, z_dot])
 
     # Accelerations
-    x_ddot = u1_s_th
-    y_ddot = -u1_s_phi
-    z_ddot = u1_c_phi_c_th - g
+    x_ddot = u1 * (s_phi * np.sin(psi) + c_phi_s_th * np.cos(psi)) / m
+    y_ddot = u1 * (c_phi_s_th * np.sin(psi) - s_phi * np.cos(psi)) / m
+    z_ddot = u1 * c_phi_c_th / m - g
     e_acc = np.array([x_ddot, y_ddot, z_ddot])
 
     # Jerks
@@ -132,13 +132,15 @@ def system_dynamics(t, state_14):
     c_th, s_th = np.cos(theta), np.sin(theta)
 
     # Accelerations
+    psi = state_14[5]
+    c_psi, s_psi = np.cos(psi), np.sin(psi)
     state_dot = np.zeros(14)
     state_dot[0:6] = state_14[6:12]
     state_dot[6:12] = [
-        u1 * s_th,                    # x_ddot
-        -u1 * s_phi,                  # y_ddot
-        u1 * c_phi * c_th - g,        # z_ddot
-        u2, u3, u4                    # angular accelerations
+        u1 * (s_phi * s_psi + c_phi * s_th * c_psi) / m,  # x_ddot
+        u1 * (c_phi * s_th * s_psi - s_phi * c_psi) / m,  # y_ddot
+        u1 * c_phi * c_th / m - g,                      # z_ddot
+        u2, u3, u4                                      # angular accelerations
     ]
     state_dot[12] = u1_dot
     state_dot[13] = u1_ddot
@@ -172,3 +174,55 @@ u_inputs = np.vstack([states[12], u_control[1:]])
 # Reset matplotlib defaults
 plt.close('all')
 mpl.rcParams.update(mpl.rcParamsDefault)
+
+# 7. Visualization
+print("Generating plots...")
+
+# 3D Trajectory
+fig = plt.figure()
+ax = fig.add_subplot(111, projection='3d')
+ax.plot(states[0, :], states[1, :], states[2, :])
+ax.set_xlabel('X (m)')
+ax.set_ylabel('Y (m)')
+ax.set_zlabel('Z (m)')
+ax.set_title('Quadcopter Trajectory')
+plt.savefig('trajectory.png')
+
+# Position vs. Time
+plt.figure()
+plt.plot(t, states[0, :], label='x')
+plt.plot(t, states[1, :], label='y')
+plt.plot(t, states[2, :], label='z')
+plt.xlabel('Time (s)')
+plt.ylabel('Position (m)')
+plt.title('Position vs. Time')
+plt.legend()
+plt.grid(True)
+plt.savefig('position.png')
+
+# Attitude vs. Time
+plt.figure()
+plt.plot(t, states[3, :], label='phi')
+plt.plot(t, states[4, :], label='theta')
+plt.plot(t, states[5, :], label='psi')
+plt.xlabel('Time (s)')
+plt.ylabel('Attitude (rad)')
+plt.title('Attitude vs. Time')
+plt.legend()
+plt.grid(True)
+plt.savefig('attitude.png')
+
+# Control Inputs vs. Time
+plt.figure()
+plt.plot(t, u_inputs[0, :], label='u1')
+plt.plot(t, u_inputs[1, :], label='u2')
+plt.plot(t, u_inputs[2, :], label='u3')
+plt.plot(t, u_inputs[3, :], label='u4')
+plt.xlabel('Time (s)')
+plt.ylabel('Control Inputs')
+plt.title('Control Inputs vs. Time')
+plt.legend()
+plt.grid(True)
+plt.savefig('control_inputs.png')
+
+print("Plots saved to trajectory.png, position.png, attitude.png, and control_inputs.png")
